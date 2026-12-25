@@ -8,13 +8,11 @@ import {
   ChevronUp,
   Check,
   X,
-  Package,
   MessageSquarePlus,
   CheckCircle2,
   Loader2,
   LogIn,
   ShoppingCart,
-  Tag,
   Droplets,
   Moon,
   Layers,
@@ -24,29 +22,22 @@ import { getProductImageUrl } from "../utils/productImage";
 import {
   toPersianNumber,
   formatPersianPrice,
+  hasPrice,
   toPersianDigitsInText,
 } from "../utils/persian";
 import { CATEGORY_BY_KEY, isValidCategory } from "../config/productCategories";
 import { ACCESS_TOKEN } from "../constants";
 import { useCart } from "../context/CartContext";
-import PageBackground from "../components/PageBackground";
+import { studioImages } from "../utils/studioImages";
 import ProductGallery from "../components/product/ProductGallery";
 
-// Salyco design tokens
-const CARD =
-  "rounded-xl border border-brand-mist bg-white p-6 shadow-[0_1px_4px_rgba(5,46,95,0.06)]";
+const CARD = "min-w-0 border-t border-brand-mist py-6 [overflow-wrap:anywhere]";
 
-// The six canonical bed sizes, used by categories with sizeMode "standard"
-// (mattress, bedbox, topper). Names/dimensions are static; the price for each
-// comes from the matching MattressSize on the model (matched by w×l).
-const STANDARD_SIZES = [
-  { width: 90, length: 200, name: " یک‌نفره استاندارد", note: "استاندارد" },
-  { width: 120, length: 200, name: " یک‌نفره بزرگ" },
-  { width: 140, length: 200, name: " دو نفره کوچک" },
-  { width: 160, length: 200, name: " دو نفره کوئین", note: "استاندارد" },
-  { width: 180, length: 200, name: " دو نفره کینگ" },
-  { width: 200, length: 200, name: " دو نفره سوپر کینگ" },
-];
+function sizeLabel(size) {
+  return size.width && size.length
+    ? toPersianDigitsInText(`${size.width} × ${size.length}`)
+    : toPersianDigitsInText(size.label);
+}
 
 function StarRating({ rating, size = 16 }) {
   return (
@@ -347,30 +338,26 @@ function ReviewForm({ slug, onSubmitted }) {
 
 export default function ProductDetail() {
   const { category, slug } = useParams();
+  return <ProductView key={`${category}/${slug}`} category={category} slug={slug} />;
+}
+
+function ProductView({ category, slug }) {
   const validCategory = isValidCategory(category);
   const meta = CATEGORY_BY_KEY[category] ?? CATEGORY_BY_KEY.mattress;
 
-  const { addItem } = useCart();
+  const { addItem, count } = useCart();
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedSize, setSelectedSize] = useState(null);
-  const [added, setAdded] = useState(false);
+  const [cartStatus, setCartStatus] = useState("idle");
 
   useEffect(() => {
-    if (!validCategory) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    // Reset the size between products; otherwise navigating from a sized
-    // product to another would carry the previous selection into the new page.
-    setSelectedSize(null);
+    if (!validCategory) return;
     getMattressDetail(slug)
       .then((data) => {
         setProduct(data);
-        if (data.sizes?.length > 0) setSelectedSize(data.sizes[0]);
+        if (data.sizes?.length > 0) setSelectedSize(data.sizes.find((size) => size.in_stock) ?? null);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -381,9 +368,12 @@ export default function ProductDetail() {
   // single `image` field.
   const galleryImages = useMemo(() => {
     if (!product) return [];
+    const studio = studioImages(product);
     const extra = product.images ?? [];
     if (extra.length === 0) {
+      if (studio.length && !product.image) return studio;
       return [
+        ...studio,
         {
           key: "base",
           src: getProductImageUrl(product.image),
@@ -395,11 +385,11 @@ export default function ProductDetail() {
       ...extra.filter((img) => img.is_primary),
       ...extra.filter((img) => !img.is_primary),
     ];
-    return ordered.map((img) => ({
+    return studio.concat(ordered.map((img) => ({
       key: img.id,
       src: getProductImageUrl(img.image),
       alt: img.alt_text || product.name,
-    }));
+    })));
   }, [product]);
 
   if (!validCategory) {
@@ -462,160 +452,164 @@ export default function ProductDetail() {
   const displayPrice = priceSource.price;
   const discountPrice = priceSource.discount_price ?? null;
   const isOnSale =
-    product.is_on_off && product.off_percentage > 0 && discountPrice != null;
-  // Once a product has per-size pricing, a bare number is ambiguous — say which
-  // price the figure was derived from so the customer can check the arithmetic.
-  const priceBasis = selectedSize
-    ? `قیمت سایز ${selectedSize.label}`
-    : meta.sizeMode === "none"
-      ? "قیمت محصول"
-      : "قیمت پایه محصول";
-
-  // Can the visitor buy? Either the chosen size is in stock, or (no sizes) the
-  // product itself is available.
+    product.is_on_off && product.off_percentage > 0 && hasPrice(discountPrice);
   const hasSizes = product.sizes?.length > 0;
-  const canBuy = hasSizes
-    ? !!selectedSize && selectedSize.in_stock
-    : product.is_available;
+  const inStock = hasSizes ? selectedSize?.in_stock : product.is_available;
+  const price = isOnSale ? discountPrice : displayPrice;
+  const canBuy = inStock && hasPrice(price);
+  const pending = cartStatus === "pending";
 
   const handleAddToCart = async () => {
-    if (!canBuy) return;
+    if (!canBuy || pending) return;
+    setCartStatus("pending");
     try {
-      await addItem(product, hasSizes ? selectedSize : null, 1);
-      setAdded(true);
-      setTimeout(() => setAdded(false), 1800);
+      await addItem(product, selectedSize, 1);
+      setCartStatus("added");
     } catch {
-      /* cart errors are non-fatal here */
+      setCartStatus("error");
     }
   };
-
-  // Merge the six canonical bed sizes with the model's priced sizes (matched by
-  // w×l). Only meaningful for categories sized to the bed; a canonical size with
-  // no matching row is shown as unavailable.
-  const sizeCards = STANDARD_SIZES.map((std) => {
-    const match = product.sizes?.find(
-      (s) => s.width === std.width && s.length === std.length,
-    );
-    return {
-      ...std,
-      image: `/bedicon_${std.width}_${std.length}.png`,
-      modelSize: match || null,
-      price: match ? match.price : null,
-      discountPrice: match ? (match.discount_price ?? null) : null,
-      available: !!match && match.in_stock,
-    };
-  });
 
   const pros = product.pros_cons?.filter((p) => p.type === "PRO") || [];
   const cons = product.pros_cons?.filter((p) => p.type === "CON") || [];
 
-  // `rating` is the score the server wants rendered: the approved-review
-  // average, or 5 for a product nobody has reviewed yet. The 5 fallback is
-  // repeated here so an older API response missing the field still renders
-  // stars instead of NaN. `reviewCount` is what tells the two cases apart, so
-  // the caption can say "بدون نظر" rather than implying a perfect score.
   const displayRating = Number(product.rating ?? 5);
   const reviewCount = Number(product.review_count ?? 0);
 
   return (
-    <section className="relative min-h-screen overflow-hidden bg-brand-warm-white pt-[var(--navbar-height)]">
-      <PageBackground />
-
-      <div className="relative mx-auto max-w-[1120px] px-6 py-8 sm:py-10">
-        <Link
-          to={`/products/${category}`}
-          className="mb-8 inline-flex items-center gap-2 font-persian text-sm font-medium text-brand-navy transition-colors hover:text-brand-navy"
-          dir="rtl"
-        >
-          <ArrowRight size={16} />
-          بازگشت به {meta.labelPlural}
-        </Link>
-
-        {/* Hero: Image + Info */}
-        <div className="grid gap-10 lg:grid-cols-2" dir="rtl">
-          {/* Image gallery */}
-          <ProductGallery
-            key={slug}
-            images={galleryImages}
-            name={product.name}
-          />
-
-          {/* Product info */}
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-4">
-              <div className="flex justify-between">
-                {/* Rating — always shown; an unreviewed product scores 5 by
-                    default, with the count clarifying where the score is from. */}
-                <div className="order-2 flex items-center gap-2">
-                  <StarRating rating={displayRating} />
-                  <span className="whitespace-nowrap font-persian text-xs text-text-secondary">
-                    {reviewCount > 0
-                      ? `${toPersianNumber(reviewCount)} نظر`
-                      : "بدون نظر"}
+    <section className="bg-white pt-[var(--navbar-height)]" dir="rtl">
+      <div className="mx-auto max-w-[1160px] px-4 pb-8 sm:px-6">
+        <nav className="flex min-h-12 items-center justify-between text-sm font-medium text-brand-navy lg:min-h-16">
+          <Link to={`/products/${category}`} className="inline-flex min-h-11 items-center gap-2">
+            <ArrowRight size={16} /> {meta.labelPlural}
+          </Link>
+          <Link to="/cart" className="inline-flex min-h-11 items-center gap-2 lg:hidden">
+            <ShoppingCart size={18} /> سبد خرید ({toPersianNumber(count)})
+          </Link>
+        </nav>
+        <div className="grid grid-cols-1 gap-2 [overflow-wrap:anywhere] lg:grid-cols-2 lg:gap-12">
+          <div className="min-w-0 lg:sticky lg:top-[calc(var(--navbar-height)+1rem)] lg:self-start">
+            <ProductGallery key={slug} images={galleryImages} name={product.name} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-2 lg:gap-5">
+            <header>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm text-brand-navy">
+                <span>{product.category_label || meta.label} سالیکو</span>
+                {warrantyMonths > 0 && (
+                  <span className="inline-flex items-center gap-1 font-medium">
+                    <ShieldCheck size={17} /> {warrantyText}
                   </span>
-                </div>
-                <div className="min-w-0">
-                  {/* Category kicker: with five product lines sharing one layout,
-                      the name alone no longer says what you are looking at. */}
-                  <p className="mb-1 font-persian text-xs font-medium text-text-secondary">
-                    {product.category_label ?? meta.label}
-                  </p>
-                  <h1 className="font-persian text-3xl font-bold text-brand-navy md:text-4xl">
-                    {product.name}
-                  </h1>
-                </div>
+                )}
               </div>
-              <div
-                className="group flex w-fit items-center gap-2 rounded-xl border border-brand-navy/15 bg-brand-warm-white px-4 py-2 transition-all duration-200 ease-out "
-                style={{
-                  boxShadow: "0 1px 4px rgba(5,46,95,0.06)", // Elevation Level 1
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.boxShadow =
-                    "0 4px 16px rgba(5,46,95,0.1)"; // Elevation Level 2 on hover
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.boxShadow =
-                    "0 1px 4px rgba(5,46,95,0.06)";
-                }}
-              >
-                <div className="flex h-6 w-6 items-center justify-center rounded-xl bg-brand-navy/10 transition-colors duration-200 group-hover:bg-brand-navy/15">
-                  <ShieldCheck
-                    size={16}
-                    className="text-brand-navy"
-                    strokeWidth={2.5}
-                  />
+              <h1 className="font-persian text-2xl font-bold text-brand-navy md:text-3xl">{product.name}</h1>
+              {reviewCount > 0 && (
+                <div className="mt-2 flex items-center gap-2 text-sm text-text-secondary">
+                  <StarRating rating={displayRating} /> {toPersianNumber(reviewCount)} نظر
                 </div>
-                <span className="text-[14px] font-persian font-semibold text-brand-navy">
-                  {warrantyText}
-                </span>
-              </div>
-            </div>
+              )}
+            </header>
             {product.subtitle && (
-              <p className="text-base font-persian text-text-secondary">
+              <p className="text-sm leading-6 font-persian text-text-secondary lg:text-base">
                 {toPersianDigitsInText(product.subtitle)}
               </p>
             )}
 
+            {hasSizes && (
+              <fieldset id="product-sizes" className="scroll-mt-[calc(var(--navbar-height)+1rem)] min-w-0 border-t border-brand-mist pt-3">
+                <legend className="float-right mb-3 flex w-full flex-wrap items-center justify-between gap-1 text-base font-bold text-brand-navy">
+                  انتخاب سایز
+                  {meta.sizeMode === "standard" && <span className="text-xs font-normal text-text-secondary">عرض × طول (سانتی‌متر)</span>}
+                </legend>
+                <div className="clear-both grid grid-cols-2 gap-1.5 min-[350px]:grid-cols-3 sm:gap-2">
+                  {product.sizes.map((size) => {
+                    const active = selectedSize?.id === size.id;
+                    const amount = product.is_on_off && product.off_percentage > 0
+                      ? size.discount_price ?? size.price : size.price;
+                    return (
+                      <button
+                        key={size.id}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={!size.in_stock || pending}
+                        onClick={() => { setSelectedSize(size); setCartStatus("idle"); }}
+                        className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 transition-colors disabled:cursor-not-allowed ${active
+                          ? "border-brand-navy bg-brand-navy text-white"
+                          : "border-brand-mist text-brand-navy enabled:hover:border-brand-navy disabled:bg-brand-warm-white disabled:text-text-secondary"}`}
+                      >
+                        <span className="inline-flex items-center gap-1 text-sm font-bold min-[385px]:text-base">
+                          {active && <Check size={14} aria-hidden="true" />}
+                          <bdi dir={size.width && size.length ? "ltr" : "auto"}>{sizeLabel(size)}</bdi>
+                        </span>
+                        <span className="text-[11px] min-[385px]:text-xs">
+                          {!size.in_stock ? "ناموجود" : hasPrice(amount) ? `${formatPersianPrice(amount)} تومان` : "استعلام قیمت"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-brand-mist bg-white px-3 pt-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] lg:static lg:z-auto lg:px-0 lg:pt-4">
+              {cartStatus === "error" && <p role="alert" className="mb-2 text-sm text-status-error">افزودن به سبد انجام نشد. دوباره تلاش کنید.</p>}
+              <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
+                <div aria-live="polite" className="min-w-0 leading-5 text-brand-navy">
+                  {(selectedSize || isOnSale) && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      {selectedSize && (
+                        <button type="button" className="inline-flex items-center gap-1 font-bold underline underline-offset-4"
+                          aria-label={`تغییر سایز ${sizeLabel(selectedSize)}`}
+                          onClick={() => document.getElementById("product-sizes")?.scrollIntoView({ block: "center" })}>
+                          <bdi dir={selectedSize.width ? "ltr" : "auto"}>{sizeLabel(selectedSize)}</bdi>
+                          <ChevronUp size={14} />
+                        </button>
+                      )}
+                      {isOnSale && <span className="font-bold">{toPersianNumber(product.off_percentage)}٪ تخفیف</span>}
+                    </div>
+                  )}
+                  {!inStock ? <strong>ناموجود</strong> : !canBuy ? <Link to="/contact">استعلام قیمت</Link> : (
+                    <>
+                      {isOnSale && <del className="block text-xs text-text-secondary">{formatPersianPrice(displayPrice)} تومان</del>}
+                      <strong className="text-base min-[370px]:text-lg sm:text-xl">{formatPersianPrice(price)} <span className="text-xs font-normal">تومان</span></strong>
+                    </>
+                  )}
+                </div>
+                {cartStatus === "added" ? (
+                  <Link to="/cart" className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg bg-brand-navy px-4 text-sm font-bold text-white">
+                    <Check size={16} /> مشاهده سبد
+                  </Link>
+                ) : (
+                  <button type="button" onClick={handleAddToCart} disabled={!canBuy || pending}
+                    className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-navy px-3 text-sm font-bold text-white hover:bg-action-hover disabled:opacity-50 sm:px-6">
+                    {pending ? <Loader2 className="animate-spin" size={18} /> : <ShoppingCart size={18} />}
+                    افزودن به سبد
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {product.description && product.description.trim() !== product.subtitle?.trim() && (
+              <p className="leading-8 text-text-secondary">{toPersianDigitsInText(product.description)}</p>
+            )}
             {/* Sleep-brand property badges — each rendered only when authored. */}
             {(product.material ||
               product.is_washable ||
               product.trial_nights > 0) && (
               <div className="flex flex-wrap gap-2">
                 {product.material && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-warm-white px-3 py-1.5 font-persian text-sm text-text-primary">
+                  <span className="inline-flex items-center gap-1.5 text-sm text-brand-navy">
                     <Layers size={14} className="text-brand-navy" />
                     {product.material}
                   </span>
                 )}
                 {product.is_washable && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-status-success-bg px-3 py-1.5 font-persian text-sm text-status-success">
+                  <span className="inline-flex items-center gap-1.5 text-sm text-brand-navy">
                     <Droplets size={14} />
                     قابل شستشو
                   </span>
                 )}
                 {product.trial_nights > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-status-warning-bg px-3 py-1.5 font-persian text-sm text-status-warning">
+                  <span className="inline-flex items-center gap-1.5 text-sm text-brand-navy">
                     <Moon size={14} />
                     {toPersianNumber(product.trial_nights)} شب تست رایگان
                   </span>
@@ -631,230 +625,15 @@ export default function ProductDetail() {
               </div>
             )}
 
-            {/* Availability */}
-            {!product.is_available && (
-              <div className="flex flex-wrap gap-3">
-                <div className="flex items-center gap-2 rounded-full bg-status-error-bg px-3 py-1.5">
-                  <Package size={16} className="text-status-error" />
-                  <span className="text-sm font-persian font-medium text-status-error">
-                    ناموجود
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* ── Size selector ──
-                standard → the six bed-size cards with bed icons
-                listed   → plain chips (duvet sizes are not bed-sized, so a bed
-                           icon would misrepresent them)
-                none     → omitted entirely (pillow ships in one size) */}
-            {meta.sizeMode === "standard" && hasSizes && (
-              <div className="space-y-3">
-                <span className="block text-sm font-persian font-medium text-text-primary">
-                  سایز های موجود :
-                </span>
-
-                <div className="grid grid-cols-3 gap-3">
-                  {sizeCards.map((sz) => {
-                    const isSelected =
-                      sz.modelSize && selectedSize?.id === sz.modelSize.id;
-                    return (
-                      <button
-                        key={`${sz.width}x${sz.length}`}
-                        type="button"
-                        disabled={!sz.available}
-                        aria-pressed={isSelected}
-                        onClick={() =>
-                          sz.modelSize && setSelectedSize(sz.modelSize)
-                        }
-                        className={`group relative flex flex-col items-center rounded-xl border bg-white p-3 text-center transition-all duration-200 ease-out ${
-                          isSelected
-                            ? "border-brand-navy shadow-[0_4px_16px_rgba(5,46,95,0.1)]"
-                            : "border-brand-mist shadow-[0_1px_4px_rgba(5,46,95,0.06)]"
-                        } ${
-                          sz.available
-                            ? "cursor-pointer  hover:border-brand-navy hover:shadow-[0_4px_16px_rgba(5,46,95,0.1)]"
-                            : "cursor-not-allowed opacity-50"
-                        }`}
-                      >
-                        {sz.note && (
-                          <span className="absolute -top-2 right-2 font-persian rounded-full bg-status-warning-bg px-2 py-0.5 text-[10px] font-medium text-status-warning">
-                            {sz.note}
-                          </span>
-                        )}
-                        <img
-                          src={sz.image}
-                          alt={sz.name}
-                          onError={(e) => {
-                            e.currentTarget.src = "/matress.png";
-                          }}
-                          className="mb-2 h-14 w-14 object-contain"
-                        />
-                        <span className="text-[11px] font-persian font-medium leading-tight text-text-primary">
-                          {sz.name}
-                        </span>
-                        <span className="mt-0.5 font-persian text-[10px] text-text-secondary [font-feature-settings:'tnum']">
-                          {toPersianNumber(sz.width)} ×{" "}
-                          {toPersianNumber(sz.length)} سانتی‌متر
-                        </span>
-                        {sz.price == null ? (
-                          <span className="mt-1 font-persian text-[10px] text-text-secondary">
-                            ناموجود
-                          </span>
-                        ) : sz.discountPrice != null ? (
-                          <>
-                            <span className="mt-1 font-persian text-[10px] text-text-secondary line-through decoration-status-error [font-feature-settings:'tnum']">
-                              {formatPersianPrice(sz.price)}
-                            </span>
-                            <span className="font-persian text-[11px] font-semibold text-brand-navy [font-feature-settings:'tnum']">
-                              {formatPersianPrice(sz.discountPrice)} تومان
-                            </span>
-                          </>
-                        ) : (
-                          <span className="mt-1 font-persian text-[11px] font-semibold text-brand-navy [font-feature-settings:'tnum']">
-                            {formatPersianPrice(sz.price)} تومان
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {meta.sizeMode === "listed" && hasSizes && (
-              <div className="space-y-3">
-                <span className="block text-sm font-persian font-medium text-text-primary">
-                  سایز های موجود :
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {product.sizes.map((sz) => {
-                    const isSelected = selectedSize?.id === sz.id;
-                    const szDiscount = sz.discount_price ?? null;
-                    return (
-                      <button
-                        key={sz.id}
-                        type="button"
-                        disabled={!sz.in_stock}
-                        aria-pressed={isSelected}
-                        onClick={() => setSelectedSize(sz)}
-                        className={`flex flex-col items-start rounded-xl border bg-white px-4 py-2.5 text-right transition-all duration-200 ease-out ${
-                          isSelected
-                            ? "border-brand-navy shadow-[0_4px_16px_rgba(5,46,95,0.1)]"
-                            : "border-brand-mist shadow-[0_1px_4px_rgba(5,46,95,0.06)]"
-                        } ${
-                          sz.in_stock
-                            ? "cursor-pointer  hover:border-brand-navy"
-                            : "cursor-not-allowed opacity-50"
-                        }`}
-                      >
-                        <span className="font-persian text-sm font-medium text-text-primary">
-                          {sz.label}
-                        </span>
-                        <span className="font-persian text-[11px] text-text-secondary [font-feature-settings:'tnum']">
-                          {toPersianNumber(sz.width)} ×{" "}
-                          {toPersianNumber(sz.length)} سانتی‌متر
-                        </span>
-                        {!sz.in_stock ? (
-                          <span className="mt-0.5 font-persian text-[11px] text-status-error">
-                            ناموجود
-                          </span>
-                        ) : szDiscount != null ? (
-                          <span className="mt-0.5 font-persian text-[11px] font-semibold text-brand-navy [font-feature-settings:'tnum']">
-                            <span className="ml-1 text-text-secondary line-through decoration-status-error">
-                              {formatPersianPrice(sz.price)}
-                            </span>
-                            {formatPersianPrice(szDiscount)} تومان
-                          </span>
-                        ) : (
-                          <span className="mt-0.5 font-persian text-[11px] font-semibold text-brand-navy [font-feature-settings:'tnum']">
-                            {formatPersianPrice(sz.price)} تومان
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Price + add to cart */}
-            <div className="flex flex-col gap-3 rounded-xl border border-brand-mist bg-white p-4 shadow-[0_1px_4px_rgba(5,46,95,0.06)] sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-text-secondary">
-                    قیمت
-                  </span>
-                  {isOnSale && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-status-error-bg px-2 py-0.5 font-persian text-[10px] font-bold text-status-error">
-                      <Tag size={11} className="shrink-0" />
-                      {toPersianNumber(product.off_percentage)}٪ تخفیف
-                    </span>
-                  )}
-                </div>
-                {isOnSale && discountPrice ? (
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-persian text-lg font-medium text-text-secondary line-through decoration-status-error [font-feature-settings:'tnum']">
-                      {formatPersianPrice(displayPrice)}
-                      <span className="mr-1 text-sm font-normal text-text-secondary">
-                        تومان
-                      </span>
-                    </span>
-                    <span className="font-persian text-2xl font-bold text-brand-navy [font-feature-settings:'tnum']">
-                      {formatPersianPrice(discountPrice)}
-                      <span className="mr-1 text-sm font-normal text-brand-navy">
-                        تومان
-                      </span>
-                    </span>
-                  </div>
-                ) : (
-                  <span className="font-persian text-2xl font-bold text-brand-navy [font-feature-settings:'tnum']">
-                    {formatPersianPrice(displayPrice)}
-                    <span className="mr-1 text-sm font-normal text-text-secondary">
-                      تومان
-                    </span>
-                  </span>
-                )}
-                <span className="mt-1 block font-persian text-[11px] leading-5 text-text-secondary">
-                  محاسبه بر اساس {priceBasis}
-                  {isOnSale &&
-                    ` با ${toPersianNumber(product.off_percentage)}٪ تخفیف`}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                disabled={!canBuy}
-                className={`inline-flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-persian text-sm font-bold text-white shadow-[0_1px_4px_rgba(5,46,95,0.06)] transition ${
-                  added ? "bg-status-success" : "bg-brand-navy hover:bg-action-hover"
-                } disabled:cursor-not-allowed disabled:opacity-50`}
-              >
-                {added ? (
-                  <>
-                    <Check size={17} />
-                    به سبد اضافه شد
-                  </>
-                ) : (
-                  <>
-                    <ShoppingCart size={17} />
-                    افزودن به سبد خرید
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Description */}
-            <p className="leading-8 text-text-secondary">{product.description}</p>
-
             {/* Features */}
             {product.features?.length > 0 && (
-              <div className="flex flex-wrap gap-3">
+              <div className="grid gap-3 rounded-xl bg-brand-warm-white p-4 sm:grid-cols-2">
                 {product.features.map((f) => (
                   <div
                     key={f.id}
-                    className="flex items-center gap-2 rounded-full bg-brand-warm-white px-3 py-1.5"
+                    className="flex items-start gap-2"
                   >
-                    <Check size={14} className="text-status-success" />
+                    <Check size={16} className="mt-0.5 shrink-0 text-brand-navy" />
                     <span className="text-sm font-persian text-text-primary">
                       {f.title}
                     </span>
@@ -866,14 +645,14 @@ export default function ProductDetail() {
         </div>
 
         {/* Detailed sections */}
-        <div className="mt-16 space-y-8" dir="rtl">
+        <div className="mt-7 lg:mt-12" dir="rtl">
           {/* Long description */}
           {product.long_description && (
             <div className={CARD}>
               <h2 className="mb-4 font-persian text-xl font-semibold text-brand-navy">
                 توضیحات تکمیلی
               </h2>
-              <div className="whitespace-pre-wrap leading-8 text-text-secondary">
+              <div className="max-w-3xl whitespace-pre-wrap leading-8 text-text-secondary">
                 {product.long_description}
               </div>
             </div>
@@ -887,7 +666,7 @@ export default function ProductDetail() {
               </h2>
               <div className="divide-y divide-brand-mist">
                 {product.specifications.map((spec) => (
-                  <div key={spec.id} className="flex justify-between py-3">
+                  <div key={spec.id} className="grid grid-cols-[2fr_3fr] gap-3 px-2 py-3 odd:bg-brand-warm-white">
                     <span className="text-sm font-medium text-text-primary">
                       {spec.key}
                     </span>
@@ -900,7 +679,7 @@ export default function ProductDetail() {
 
           {/* Pros & Cons */}
           {(pros.length > 0 || cons.length > 0) && (
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               {pros.length > 0 && (
                 <div className={CARD}>
                   <h2 className="mb-4 font-persian text-lg font-semibold text-status-success">

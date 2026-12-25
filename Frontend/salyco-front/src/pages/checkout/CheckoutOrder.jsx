@@ -3,7 +3,6 @@ import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  ClipboardList,
   Loader2,
   AlertCircle,
   MapPin,
@@ -18,16 +17,16 @@ import { IRAN_PROVINCES } from "../../constants/provinces";
 import { getCitiesForProvince } from "../../constants/cities";
 import {
   toPersianNumber,
-  formatPersianPrice,
   toLatinDigits,
 } from "../../utils/persian";
-import PageBackground from "../../components/PageBackground";
+import OrderSteps from "./OrderSteps";
+import OrderSummary from "./OrderSummary";
 
 const CARD =
   "rounded-xl border border-brand-mist bg-white shadow-[0_1px_4px_rgba(5,46,95,0.06)]";
 
 const inputBase =
-  "w-full rounded-lg border border-brand-mist bg-white px-4 py-3 font-persian text-sm text-text-primary placeholder-text-secondary transition focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-navy/20";
+  "min-w-0 w-full scroll-mt-[calc(var(--navbar-height)+4rem)] rounded-lg border border-brand-navy/25 bg-white px-3 py-3 font-persian text-base text-text-primary placeholder-text-secondary transition focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-navy/20";
 
 const inputError =
   "border-status-error bg-status-error-bg focus:border-status-error focus:ring-status-error/20";
@@ -66,7 +65,7 @@ function buildAreaMap(rows) {
 // The control is nested inside the <label> so the association is implicit —
 // the previous sibling <label> had no htmlFor, so clicking it did nothing and
 // the field reached screen readers unnamed. On a payment form that matters:
-// "شماره تماس" and "کد پستی" must not be announced as just "edit text".
+// "شماره موبایل" and "کد پستی" must not be announced as just "edit text".
 // The error stays outside the label so it isn't read as part of the name.
 function Field({ label, error, hint, optional, children }) {
   return (
@@ -91,7 +90,7 @@ function Field({ label, error, hint, optional, children }) {
         </p>
       )}
       {error && (
-        <p className="mt-1 font-persian text-xs text-status-error">{error}</p>
+        <p role="alert" className="mt-1 font-persian text-sm text-status-error">{error}</p>
       )}
     </div>
   );
@@ -107,7 +106,7 @@ function SectionTitle({ icon: Icon, children }) {
 }
 
 export default function CheckoutOrder() {
-  const { items, count, subtotal, discount, coupon, total, refresh } = useCart();
+  const { items, loading, loadError, refresh } = useCart();
   const navigate = useNavigate();
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -120,10 +119,10 @@ export default function CheckoutOrder() {
 
   // No items — go back to the cart.
   useEffect(() => {
-    if (items.length === 0) {
+    if (!loading && !loadError && items.length === 0) {
       navigate("/cart", { replace: true });
     }
-  }, [items.length, navigate]);
+  }, [items.length, loading, loadError, navigate]);
 
   // Serviceable areas drive the province/city fields.
   useEffect(() => {
@@ -237,6 +236,14 @@ export default function CheckoutOrder() {
       next.address = "نشانی را کامل‌تر وارد کنید.";
 
     setErrors(next);
+    const first = Object.keys(next)[0];
+    if (first) {
+      requestAnimationFrame(() => {
+        const input = document.getElementById("delivery-form")?.elements.namedItem(first);
+        input?.focus({ preventScroll: true });
+        input?.scrollIntoView({ block: "center" });
+      });
+    }
     return Object.keys(next).length === 0;
   };
 
@@ -245,7 +252,7 @@ export default function CheckoutOrder() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    if (noServiceableAreas || !validate()) return;
+    if (submitBlocked || !validate()) return;
 
     setStatus("redirecting");
     try {
@@ -273,51 +280,33 @@ export default function CheckoutOrder() {
     }
   };
 
-  const submitBlocked = status === "redirecting" || loadingAreas || noServiceableAreas;
+  const submitBlocked = !!loadError || loading || !items.length || status === "redirecting" || loadingAreas || noServiceableAreas;
 
   return (
-    <section className="relative min-h-screen overflow-hidden bg-brand-warm-white pt-[var(--navbar-height)]">
-      <PageBackground />
-
-      <div className="relative mx-auto max-w-[1120px] px-6 py-8 sm:py-10" dir="rtl">
-        <Link
-          to="/cart"
-          className="mb-8 inline-flex items-center gap-2 font-persian text-sm font-medium text-brand-navy transition-colors hover:text-brand-navy"
-        >
-          <ArrowRight size={16} />
-          بازگشت به سبد خرید
-        </Link>
-
-        <h1 className="mb-2 flex items-center gap-3 font-persian text-2xl font-bold text-text-primary md:text-3xl">
-          <ClipboardList size={26} className="text-brand-navy" />
-          تکمیل اطلاعات سفارش
-        </h1>
-        <p className="mb-6 font-persian text-sm text-text-secondary">
-          لطفاً اطلاعات زیر را کامل کنید. پس از تکمیل اطلاعات، به درگاه پرداخت
-          آنلاین منتقل می‌شوید. سؤالی دارید؟ با {SALES_PHONE} تماس بگیرید.
-        </p>
-
-        {/* One card: the form and its invoice summary, split by a seam rather
-            than separated into two boxes with a gutter between them. */}
-        <div className={`${CARD} grid overflow-hidden lg:grid-cols-3`}>
-          {/* Order form */}
-          <form
-            onSubmit={handleSubmit}
-            noValidate
-            className="flex flex-col gap-6 p-6 lg:col-span-2"
-          >
+    <section className="min-h-screen bg-brand-warm-white pt-[var(--navbar-height)]">
+      <div className="mx-auto max-w-[1120px] px-4 py-6 font-persian [overflow-wrap:anywhere] sm:px-6 sm:py-10" dir="rtl">
+        <OrderSteps step={1} />
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-2 text-brand-navy">
+          <h1 className="text-2xl font-bold md:text-3xl">اطلاعات تحویل</h1>
+          <Link to="/cart" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium">
+            <ArrowRight size={16} /> ویرایش سبد
+          </Link>
+        </header>
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.7fr_1fr] lg:gap-8">
+          <form id="delivery-form" onSubmit={handleSubmit} noValidate
+            className={`${CARD} flex min-w-0 flex-col gap-5 p-4 sm:p-6`}>
             {/* Contact details */}
-            <div className="flex flex-col gap-5">
-              <SectionTitle icon={User}>اطلاعات تماس</SectionTitle>
+            <div className="flex flex-col gap-3">
+              <SectionTitle icon={User}>گیرنده سفارش</SectionTitle>
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field
-                  label="نام تحویل‌گیرنده"
+                  label="نام و نام خانوادگی"
                   error={errors.recipient_name}
                   hint="این نام روی بارنامهٔ ارسال ثبت می‌شود."
                 >
                   <input
-                    name="recipient_name"
+                    name="recipient_name" autoComplete="shipping name" required aria-invalid={!!errors.recipient_name}
                     value={form.recipient_name}
                     onChange={handleChange}
                     placeholder="نام و نام خانوادگی"
@@ -328,15 +317,15 @@ export default function CheckoutOrder() {
                 </Field>
 
                 <Field
-                  label="شماره تماس"
+                  label="شماره موبایل"
                   error={errors.phone_number}
-                  hint="در صورت نادرست بودن شماره، امکان هماهنگی و ارسال سفارش وجود ندارد."
+                  hint="برای هماهنگی ارسال با این شماره تماس می‌گیریم."
                 >
                   <input
-                    name="phone_number"
+                    name="phone_number" autoComplete="shipping tel-national" required aria-invalid={!!errors.phone_number}
                     value={form.phone_number}
                     onChange={handleChange}
-                    inputMode="tel"
+                    type="tel" inputMode="tel"
                     dir="ltr"
                     placeholder="09123456789"
                     className={`${inputBase} ${
@@ -350,8 +339,8 @@ export default function CheckoutOrder() {
             <div className="border-t border-brand-mist" />
 
             {/* Delivery address */}
-            <div className="flex flex-col gap-5">
-              <SectionTitle icon={MapPin}>آدرس تحویل</SectionTitle>
+            <div className="flex flex-col gap-3">
+              <SectionTitle icon={MapPin}>نشانی تحویل</SectionTitle>
 
               {noServiceableAreas && (
                 <p className="flex items-start gap-2 rounded-lg bg-status-error-bg px-4 py-3 font-persian text-sm text-status-error">
@@ -361,14 +350,14 @@ export default function CheckoutOrder() {
                 </p>
               )}
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field
                   label="استان"
                   error={errors.province}
                   hint="ارسال فقط به شهرهای این فهرست انجام می‌شود."
                 >
                   <select
-                    name="province"
+                    name="province" autoComplete="shipping address-level1" required aria-invalid={!!errors.province}
                     value={form.province}
                     onChange={handleChange}
                     disabled={loadingAreas || noServiceableAreas}
@@ -390,7 +379,7 @@ export default function CheckoutOrder() {
                 <Field label="شهر" error={errors.city}>
                   {cityOptions ? (
                     <select
-                      name="city"
+                      name="city" autoComplete="shipping address-level2" required aria-invalid={!!errors.city}
                       value={form.city}
                       onChange={handleChange}
                       className={`${inputBase} ${errors.city ? inputError : ""}`}
@@ -404,11 +393,11 @@ export default function CheckoutOrder() {
                     </select>
                   ) : (
                     <input
-                      name="city"
+                      name="city" autoComplete="shipping address-level2" required aria-invalid={!!errors.city}
                       value={form.city}
                       onChange={handleChange}
-                      disabled={noServiceableAreas}
-                      placeholder="نام شهر"
+                      disabled={!form.province || noServiceableAreas}
+                      placeholder={form.province ? "نام شهر" : "ابتدا استان را انتخاب کنید"}
                       className={`${inputBase} ${
                         errors.city ? inputError : ""
                       } disabled:cursor-not-allowed disabled:opacity-60`}
@@ -419,7 +408,7 @@ export default function CheckoutOrder() {
 
               <Field label="کد پستی" error={errors.postal_code}>
                 <input
-                  name="postal_code"
+                  name="postal_code" autoComplete="shipping postal-code" required aria-invalid={!!errors.postal_code}
                   value={form.postal_code}
                   onChange={handleChange}
                   inputMode="numeric"
@@ -434,115 +423,48 @@ export default function CheckoutOrder() {
               <Field
                 label="نشانی کامل"
                 error={errors.address}
-                hint="کد پستی و نشانی کامل، مبنای ارسال سفارش شماست."
+                hint="کد پستی و نشانی باید مربوط به یک محل باشند."
               >
                 <textarea
-                  name="address"
+                  name="address" autoComplete="shipping street-address" required aria-invalid={!!errors.address}
                   value={form.address}
                   onChange={handleChange}
                   rows={3}
                   placeholder="خیابان، کوچه، پلاک، واحد..."
-                  className={`${inputBase} resize-none ${
+                  className={`${inputBase} resize-y ${
                     errors.address ? inputError : ""
                   }`}
                 />
               </Field>
             </div>
 
+          </form>
+          <OrderSummary showItems>
+            {loadError && (
+              <div role="alert" className="mt-4 text-sm text-status-error">
+                {loadError}
+                <button type="button" onClick={refresh} disabled={loading} className="mr-3 min-h-11 text-brand-navy underline">تلاش دوباره</button>
+              </div>
+            )}
             {error && (
-              <p className="flex items-start gap-2 rounded-lg bg-status-error-bg px-4 py-3 font-persian text-sm text-status-error">
+              <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg bg-status-error-bg p-3 text-sm text-status-error">
                 <AlertCircle size={16} className="mt-0.5 shrink-0" />
                 {error}
               </p>
             )}
-
-            <div className="border-t border-brand-mist" />
-
-            {/* Pay — the form's only action; enabled once the fields above are
-                valid and a serviceable area is known. */}
-            <div className="flex flex-col gap-2">
-              <button
-                type="submit"
-                disabled={submitBlocked}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-navy px-6 py-3 font-persian text-sm font-bold text-white transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {status === "redirecting" ? (
-                  <>
-                    <Loader2 size={17} className="animate-spin" />
-                    در حال انتقال به درگاه...
-                  </>
-                ) : (
-                  <>
-                    <CreditCard size={17} />
-                    پرداخت آنلاین
-                  </>
-                )}
-              </button>
-              <p className="text-center font-persian text-xs text-text-secondary">
-                پرداخت امن از طریق درگاه زیبال
-              </p>
-            </div>
-          </form>
-
-          {/* Invoice summary — the same card's left column, tinted so the seam
-              reads as a division of one panel rather than a second panel. */}
-          <aside className="border-t border-brand-mist bg-brand-warm-white p-6 lg:col-span-1 lg:border-s lg:border-t-0">
-            <h2 className="mb-4 font-persian text-lg font-semibold text-brand-navy">
-              خلاصه سفارش
-            </h2>
-              <div className="flex flex-col gap-3 border-b border-brand-mist pb-4">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex justify-between gap-2 text-sm"
-                  >
-                    <span className="min-w-0 truncate text-text-primary">
-                      {item.mattress_name}
-                      <span className="text-text-secondary">
-                        {" "}
-                        × {toPersianNumber(item.quantity)}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-text-secondary [font-feature-settings:'tnum']">
-                      {formatPersianPrice(item.line_total)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex justify-between border-b border-brand-mist py-3 text-sm">
-                <span className="text-text-secondary">تعداد اقلام</span>
-                <span className="font-medium text-text-primary">
-                  {toPersianNumber(count)}
-                </span>
-              </div>
-              <div className="flex justify-between border-b border-brand-mist py-3 text-sm">
-                <span className="text-text-secondary">جمع کل</span>
-                <span className="font-medium text-text-primary [font-feature-settings:'tnum']">
-                  {formatPersianPrice(subtotal)} تومان
-                </span>
-              </div>
-              {coupon && (
-                <div className="flex justify-between border-b border-brand-mist py-3 text-sm">
-                  <span className="text-text-secondary">
-                    کد تخفیف ({coupon.code})
-                  </span>
-                  <span className="font-medium text-status-success [font-feature-settings:'tnum']">
-                    {formatPersianPrice(discount)}− تومان
-                  </span>
-                </div>
+            <button type="submit" form="delivery-form" disabled={submitBlocked}
+              className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand-navy px-4 py-3 font-bold text-white transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60">
+              {status === "redirecting" ? (
+                <><Loader2 size={18} className="animate-spin" /> در حال انتقال به درگاه…</>
+              ) : (
+                <><CreditCard size={19} /> پرداخت آنلاین</>
               )}
-              <div className="flex items-center justify-between py-4">
-                <span className="font-persian font-bold text-text-primary">
-                  مبلغ قابل پرداخت
-                </span>
-                <span className="font-persian text-xl font-bold text-brand-navy [font-feature-settings:'tnum']">
-                  {formatPersianPrice(total)}
-                  <span className="mr-1 text-xs font-normal text-text-secondary">
-                    تومان
-                  </span>
-                </span>
-              </div>
-            </aside>
+            </button>
+            <p className="mt-3 text-center text-sm text-text-secondary">پرداخت از طریق درگاه زیبال</p>
+            <a href={`tel:${SALES_PHONE}`} className="mt-2 flex min-h-11 items-center justify-center gap-2 text-sm font-medium text-brand-navy">
+              پشتیبانی فروش <bdi dir="ltr">{toPersianNumber(SALES_PHONE)}</bdi>
+            </a>
+          </OrderSummary>
         </div>
       </div>
     </section>

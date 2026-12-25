@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { BRAND } from "../config/brand";
 import { Link } from "react-router-dom";
 import { Phone, Camera, MapPin, Globe } from "lucide-react";
@@ -18,6 +19,7 @@ const footerLinks = [
 ];
 
 export default function AboutFooter() {
+  const [sealLoaded, setSealLoaded] = useState(false);
   return (
     <footer
       id="about"
@@ -28,15 +30,15 @@ export default function AboutFooter() {
           intended glow and stays within §6's low-intensity page-end texture. */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(255,255,255,0.07),transparent_55%)]" />
 
-      <div className="relative mx-auto max-w-[1200px] px-6 py-16">
-        <div className="grid grid-cols-1 gap-12 lg:grid-cols-3 lg:gap-8">
+      <div className="relative mx-auto max-w-[1200px] px-5 py-9 lg:py-14">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3 lg:gap-8">
           {/* Brand & about */}
           <div dir="rtl">
             <Link to="/" className="inline-flex items-center gap-2">
               <img
                 src="/salyco-logo-white.svg"
                 alt="لوگوی سالیکو"
-                className="h-24 w-auto object-contain"
+                className="h-16 w-auto object-contain"
               />
             </Link>
 
@@ -46,15 +48,9 @@ export default function AboutFooter() {
             <hr className="mt-3 w-16 border-t-2 border-white/25" />
 
             <p className="mt-4 font-persian text-sm leading-relaxed text-white/75">
-              سالیکو با بیش از دو دهه تجربه در تولید تشک و محصولات خواب، ترکیبی
-              از فناوری مدرن و کیفیت ممتاز را برای خوابی آرام و سالم ارائه
-              می‌دهد. شعار ما: {BRAND.slogan}.
+              سالیکو با دو دهه تجربه در تولید تشک، از انتخاب مدل متناسب با سلیقه شما تا ثبت گارانتی و خدمات پس از فروش همراهتان است.
             </p>
-
-            <p className="mt-4 font-sans text-sm leading-relaxed text-white/60">
-              Salyco brings together modern sleep technology and premium
-              craftsmanship — where every night rests on swan wings.
-            </p>
+            <p className="mt-3 font-persian text-sm text-white">{BRAND.slogan}</p>
           </div>
 
           {/* Quick links */}
@@ -64,7 +60,7 @@ export default function AboutFooter() {
             </h3>
             <hr className="mt-3 w-12 border-t-2 border-white/25" />
 
-            <ul className="mt-5 space-y-3">
+            <ul className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-1">
               <li><a href="/catalog.pdf" download className="font-persian text-sm text-white/75 hover:text-white">دانلود کاتالوگ</a></li>
               {footerLinks.map(({ label, href }) => (
                 <li key={label}>
@@ -157,7 +153,7 @@ export default function AboutFooter() {
           </div>
         </div>
 
-        <div className="mt-14 border-t border-white/15 pt-8">
+        <div className="mt-8 border-t border-white/15 pt-8">
           {/* Enamad trust seal. Three details are load-bearing for their
               automated check, so don't "clean them up":
                 • referrerPolicy="origin" — Enamad reads the Referer header to
@@ -174,15 +170,17 @@ export default function AboutFooter() {
               target="_blank"
               rel="noopener"
               referrerPolicy="origin"
-              className="inline-flex items-center justify-center rounded-xl bg-white p-2 shadow-lg transition-transform "
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white p-2 font-persian text-sm text-brand-navy"
             >
               <img
                 src={`https://trustseal.enamad.ir/logo.aspx?id=${ENAMAD_ID}&Code=${ENAMAD_CODE}`}
                 alt="نماد اعتماد الکترونیکی"
                 referrerPolicy="origin"
                 code={ENAMAD_CODE}
-                className="h-24 w-auto cursor-pointer"
+                onLoad={() => setSealLoaded(true)}
+                className={sealLoaded ? "h-24 w-24 object-contain" : "sr-only"}
               />
+              {!sealLoaded && <span aria-hidden="true">استعلام نماد اعتماد الکترونیکی</span>}
             </a>
           </div>
 

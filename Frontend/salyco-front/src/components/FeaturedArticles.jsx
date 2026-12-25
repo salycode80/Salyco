@@ -29,31 +29,16 @@ export default function FeaturedArticles() {
 
   return (
     <section className="relative overflow-hidden bg-brand-warm-white" dir="rtl">
-      {/* faint navy tie-in so the brand color still whispers through */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse at bottom right, rgba(5,46,95,0.05) 0%, transparent 60%)",
-        }}
-      />
-
-      <div className="relative mx-auto max-w-[1200px] px-4 py-16 sm:px-6 sm:py-20">
-        <header className="mb-12">
-          <p className="font-sans text-sm uppercase tracking-[0.3em] text-brand-navy">
-            Journal
-          </p>
-          <h2 className="mt-2 font-persian text-3xl font-bold text-brand-navy md:text-4xl">
-            از وبلاگ سالیکو
-          </h2>
-          <hr className="mt-4 w-24 border-t-2 border-brand-navy" />
-          <p className="mt-4 max-w-xl font-persian text-base text-text-secondary">
-            نکته‌ها و راهنماهایی برای خوابی بهتر و انتخابی هوشمندانه.
-          </p>
+      <div className="relative mx-auto max-w-[1200px] px-4 py-9 sm:px-6 sm:py-14">
+        <header className="mb-5 flex items-center justify-between gap-2 font-persian text-brand-navy">
+          <h2 className="text-xl font-bold md:text-2xl">راهنمای خرید و خواب</h2>
+          <a href="/articles/" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold hover:underline">
+            همه مقالات <ArrowLeft size={16} aria-hidden="true" />
+          </a>
         </header>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.4fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
             <div className="flex flex-col gap-4">
               {[...Array(3)].map((_, i) => (
                 <div
@@ -65,9 +50,9 @@ export default function FeaturedArticles() {
             <div className="min-h-[360px] animate-pulse rounded-xl bg-brand-mist" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.4fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
             {/* ── Numbered latest list ── */}
-            <ol className="flex flex-col gap-3">
+            {rest.length > 0 && <ol className="order-last flex flex-col gap-3">
               {rest.map((article, i) => (
                 <li key={article.slug}>
                   <a
@@ -92,33 +77,23 @@ export default function FeaturedArticles() {
                 </li>
               ))}
 
-              <a
-                href="/articles/"
-                className="mt-1 inline-flex items-center gap-2 self-start rounded-lg border-2 border-brand-navy bg-white px-5 py-2.5 font-persian text-sm font-semibold text-brand-navy transition-colors hover:bg-brand-navy/5"
-              >
-                همه مقالات
-                <ArrowLeft size={16} />
-              </a>
-            </ol>
+            </ol>}
 
             {/* ── Featured story ── */}
             {featured && (
               <a
                 href={`/articles/${featured.slug}/`}
-                className="group relative flex min-h-[360px] flex-col justify-end overflow-hidden rounded-xl shadow-[0_4px_16px_rgba(5,46,95,0.1)]"
+                className="group relative flex min-h-56 flex-col justify-end overflow-hidden rounded-xl bg-brand-navy only:col-span-full sm:min-h-72"
               >
-                {featured.image ? (
-                  <img
-                    src={getArticleImageUrl(featured.image)}
-                    alt={featured.title}
-                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-"
-                  />
-                ) : (
-                  <div className="absolute inset-0 bg-gradient-to-br from-brand-navy to-action-hover" />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+                <img
+                  src={featured.image ? getArticleImageUrl(featured.image) : "/salyco-hero-morning.png"}
+                  alt=""
+                  loading="lazy"
+                  className="absolute inset-0 h-full w-full object-cover object-left"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent sm:bg-gradient-to-l sm:from-brand-navy sm:via-brand-navy/75" />
 
-                <div className="relative z-10 p-6 sm:p-8">
+                <div className="relative z-10 p-5 sm:max-w-[65%] sm:p-8">
                   {featured.category && (
                     <span className="mb-3 inline-block rounded-full bg-brand-navy px-3 py-1 font-persian text-xs font-medium text-white">
                       {featured.category}
@@ -127,10 +102,10 @@ export default function FeaturedArticles() {
                   <h3 className="font-persian text-xl font-bold leading-snug text-white drop-shadow sm:text-2xl">
                     {featured.title}
                   </h3>
-                  <p className="mt-2 max-w-xl font-persian text-sm leading-relaxed text-white/75 line-clamp-2">
+                  <p className="mt-2 max-w-xl font-persian text-sm leading-relaxed text-white line-clamp-2">
                     {featured.excerpt || featured.summary}
                   </p>
-                  <span className="mt-4 inline-flex items-center gap-1.5 font-persian text-sm font-medium text-white/80 transition-colors group-hover:text-white">
+                  <span className="mt-4 inline-flex items-center gap-1.5 font-persian text-sm font-medium text-white transition-colors group-hover:text-white">
                     مطالعه بیشتر
                     <ArrowLeft size={16} />
                   </span>

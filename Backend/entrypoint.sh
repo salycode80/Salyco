@@ -4,6 +4,7 @@ set -e
 # Apply database migrations. (Waits implicitly — compose only starts this
 # service once the Postgres healthcheck passes.)
 python manage.py migrate --noinput
+python manage.py setup_salyco_cms
 
 # Refresh collected static files in case anything changed since build.
 python manage.py collectstatic --noinput

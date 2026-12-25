@@ -1,6 +1,7 @@
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useMatch } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
-import { CartProvider } from "./context/CartContext";
+import { CartProvider } from "./context/CartProvider";
+import { useCart } from "./context/CartContext";
 import { ToastProvider } from "./context/ToastContext";
 import ScrollToTop from "./components/ScrollToTop";
 import Navbar from "./components/Navbar";
@@ -41,13 +42,19 @@ import GalleryPanel from "./pages/admin/GalleryPanel";
 // the staff console, and the SMS-opened order page.
 const NO_TAB_BAR = ["/auth", "/checkout", "/payment", "/admin", "/orders"];
 
+function BottomNavigation() {
+  const { items, loading, loadError } = useCart();
+  const cart = useMatch("/cart");
+  return cart && items.length && !loading && !loadError ? null : <MobileTabBar />;
+}
+
 function App() {
   const { pathname } = useLocation();
+  const productDetail = useMatch("/products/:category/:slug");
   const showTabBar = !NO_TAB_BAR.some((p) => pathname.startsWith(p));
 
   return (
-    // AuthProvider is outermost so every consumer — including CartProvider, if it
-    // ever moves off its localStorage poll — sees the same session state.
+    // The cart follows sign-in and sign-out through AuthProvider.
     <AuthProvider>
       <CartProvider>
         <ToastProvider>
@@ -145,7 +152,7 @@ function App() {
             </Route>
           </Routes>
           <AboutFooter />
-          {showTabBar && <MobileTabBar />}
+          {showTabBar && !productDetail && <BottomNavigation />}
           {/* Rendered once; returns null unless the idle warning is up. */}
           <SessionTimeoutModal />
           </div>

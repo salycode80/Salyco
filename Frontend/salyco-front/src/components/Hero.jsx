@@ -1,10 +1,11 @@
+import { BRAND } from "../config/brand";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ShieldCheck, Moon, Sparkles, Download } from "lucide-react";
+import { ArrowLeft, ShieldCheck, Layers, Headphones, Download } from "lucide-react";
 
 const highlights = [
-  { icon: ShieldCheck, label: "گارانتی معتبر" },
-  { icon: Moon, label: "خواب عمیق و آرام" },
-  { icon: Sparkles, label: "کیفیت ممتاز" },
+  { icon: ShieldCheck, label: "گارانتی هر مدل" },
+  { icon: Layers, label: "مشخصات لایه‌ها" },
+  { icon: Headphones, label: "خدمات پس از فروش" },
 ];
 
 /* Both hero actions are the same control in two skins, so the geometry lives
@@ -72,11 +73,11 @@ export default function Hero({
             id="salyco-hero-title"
             className="text-[48px] leading-[68px] font-bold"
           >
-            آنجا که خواب بر بال قو آرام میگیرد
+            {BRAND.slogan}
           </h1>
           {/* §3 "متن معرفی برجسته": 18/34, weight 400. */}
           <p className="mt-5 text-[18px] leading-[34px] font-normal text-text-secondary">
-            خوابی عمیق و دلپذیر، با انتخاب تشک مناسب شما
+            تشک‌ها را بر اساس حس خواب، ابعاد و گارانتی مقایسه کنید.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link to="/products" className={buttonPrimary}>

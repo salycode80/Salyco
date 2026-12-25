@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { getPaymentStatus } from "../api/payments";
 import { toPersianNumber } from "../utils/persian";
-import PageBackground from "../components/PageBackground";
+import OrderSteps from "./checkout/OrderSteps";
 
 const CARD =
   "rounded-xl border border-brand-mist bg-white shadow-[0_1px_4px_rgba(5,46,95,0.06)]";
@@ -36,13 +36,13 @@ const OUTCOMES = {
     icon: XCircle,
     tone: "text-status-error",
     title: "پرداخت انجام نشد",
-    body: "مبلغی از حساب شما کسر نشده است. می‌توانید دوباره تلاش کنید یا سفارش خود را تلفنی ثبت کنید.",
+    body: "اگر مبلغی از حسابتان کسر شده، پیش از پرداخت دوباره با پشتیبانی تماس بگیرید.",
   },
   pending: {
     icon: Loader2,
     tone: "text-brand-navy",
     title: "پرداخت شما در حال بررسی است",
-    body: "نتیجه پرداخت شما به‌زودی مشخص می‌شود. در صورت کسر مبلغ، سفارش شما به‌صورت خودکار تأیید خواهد شد.",
+    body: "تا مشخص شدن نتیجه، دوباره پرداخت نکنید. برای بررسی وضعیت با پشتیبانی تماس بگیرید.",
   },
   mismatch: {
     icon: XCircle,
@@ -60,14 +60,11 @@ const OUTCOMES = {
 
 export default function PaymentResult() {
   const [params] = useSearchParams();
-  const outcomeKey = params.get("status") || "failed";
+  const reported = params.get("status") || "failed";
   const orderId = params.get("order");
   const refNumber = params.get("ref");
   const message = params.get("message");
   const trackId = params.get("trackId");
-
-  const outcome = OUTCOMES[outcomeKey] || OUTCOMES.failed;
-  const Icon = outcome.icon;
 
   // The query string is what the gateway redirected with; the database is the
   // authority. Re-read it when a trackId is present so a reloaded or shared URL
@@ -77,7 +74,7 @@ export default function PaymentResult() {
     if (!trackId) return;
     let alive = true;
     getPaymentStatus(trackId)
-      .then((data) => alive && setConfirmed(data))
+      .then((data) => alive && setConfirmed({ ...data, trackId }))
       .catch(() => {
         /* The redirect params are enough to render — this is corroboration. */
       });
@@ -86,21 +83,29 @@ export default function PaymentResult() {
     };
   }, [trackId]);
 
-  const shownRef = confirmed?.ref_number || refNumber;
-  const shownOrderId = confirmed?.order_id || orderId;
-  const shownMessage = confirmed?.failure_reason || message;
+  const result = confirmed?.trackId === trackId ? confirmed : null;
+  const outcomeKey = result ? ({
+    VERIFIED: "success",
+    FAILED: reported === "mismatch" ? "mismatch" : "failed",
+    CANCELLED: "cancelled",
+  }[result.status] || "pending") : reported;
+  const outcome = OUTCOMES[outcomeKey] || OUTCOMES.failed;
+  const Icon = outcome.icon;
+  const shownRef = result ? result.ref_number : refNumber;
+  const shownOrderId = result?.order_id || orderId;
+  const shownMessage = result?.failure_reason || (outcomeKey === reported ? message : null);
 
   return (
     <section className="relative min-h-screen overflow-hidden bg-brand-warm-white pt-[var(--navbar-height)]">
-      <PageBackground />
-      <div className="relative mx-auto max-w-[560px] px-6 py-16" dir="rtl">
-        <div className={`${CARD} flex flex-col items-center p-10 text-center`}>
+      <div className="relative mx-auto max-w-[560px] px-4 py-6 sm:px-6 sm:py-12" dir="rtl">
+        <OrderSteps step={2} />
+        <div className={`${CARD} flex flex-col items-center p-5 text-center [overflow-wrap:anywhere] sm:p-9`}>
           <Icon
             className={`h-16 w-16 ${outcome.tone} ${
               outcomeKey === "pending" ? "animate-spin" : ""
             }`}
           />
-          <h1 className="mt-4 font-persian text-2xl font-bold text-text-primary">
+          <h1 className="mt-4 font-persian text-xl font-bold text-brand-navy sm:text-2xl">
             {outcome.title}
           </h1>
           <p className="mt-2 font-persian text-sm leading-7 text-text-secondary">
@@ -116,7 +121,7 @@ export default function PaymentResult() {
           {(shownOrderId || shownRef) && (
             <dl className="mt-6 w-full divide-y divide-brand-mist rounded-lg bg-brand-warm-white px-4 text-sm">
               {shownOrderId && (
-                <div className="flex justify-between py-3">
+                <div className="flex flex-wrap justify-between gap-2 py-3">
                   <dt className="font-persian text-text-secondary">شماره سفارش</dt>
                   <dd className="font-persian font-bold text-text-primary">
                     {toPersianNumber(shownOrderId)}
@@ -124,7 +129,7 @@ export default function PaymentResult() {
                 </div>
               )}
               {shownRef && (
-                <div className="flex justify-between py-3">
+                <div className="flex flex-wrap justify-between gap-2 py-3">
                   <dt className="font-persian text-text-secondary">شماره پیگیری</dt>
                   <dd
                     className="font-persian font-bold text-text-primary [font-feature-settings:'tnum']"
@@ -164,10 +169,9 @@ export default function PaymentResult() {
                 </Link>
                 <a
                   href={`tel:${SALES_PHONE}`}
-                  dir="ltr"
                   className="flex-1 rounded-lg border-2 border-brand-navy px-6 py-3 font-persian text-sm font-bold text-brand-navy transition hover:bg-brand-navy hover:text-white"
                 >
-                  {SALES_PHONE}
+                  پشتیبانی <bdi dir="ltr">{toPersianNumber(SALES_PHONE)}</bdi>
                 </a>
               </>
             )}

@@ -14,6 +14,7 @@ class SetupCommandTests(TestCase):
         self.assertEqual(index.slug, "articles")
         self.assertEqual(index.get_parent().depth, 1)
         self.assertEqual(index.get_url(), "/articles/")
+        self.assertEqual(self.client.get("/articles/").status_code, 200)
 
     def test_it_points_the_default_site_at_the_wagtail_root(self):
         call_command("setup_salyco_cms")

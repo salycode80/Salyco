@@ -1,3 +1,4 @@
+import CategoryGrid from "../components/CategoryGrid";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
@@ -26,6 +27,10 @@ const GRID =
 
 export default function ProductList() {
   const { category } = useParams();
+  return <CategoryProducts key={category} category={category} />;
+}
+
+function CategoryProducts({ category }) {
   const valid = isValidCategory(category);
   const meta = CATEGORY_BY_KEY[category];
 
@@ -35,12 +40,7 @@ export default function ProductList() {
 
   useEffect(() => {
     // Don't spend a request on a category that cannot exist.
-    if (!valid) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
+    if (!valid) return;
     api
       .get("/api/mattress/", { params: { category } })
       .then((res) => setProducts(res.data))
@@ -83,25 +83,18 @@ export default function ProductList() {
     <section className="relative min-h-screen overflow-hidden bg-brand-warm-white pt-[var(--navbar-height)]">
       <PageBackground />
 
-      <div className="relative mx-auto max-w-[1120px] px-6 py-10 sm:py-16">
-        <header className="mb-12" dir="rtl">
+      <div className="relative mx-auto max-w-[1120px] px-4 py-6 sm:px-6 sm:py-10">
+        <header className="mb-5" dir="rtl">
           <Link
             to="/products"
-            className="mb-6 inline-flex items-center gap-2 font-persian text-sm font-medium text-brand-navy transition-colors hover:text-brand-navy"
+            className="mb-3 inline-flex items-center gap-2 font-persian text-sm font-medium text-brand-navy transition-colors hover:text-brand-navy"
           >
             <ArrowRight size={16} />
             همه محصولات
           </Link>
-          <p className="font-sans text-sm uppercase tracking-[0.3em] text-text-secondary">
-            {meta.en}
-          </p>
-          <h1 className="mt-2 font-persian text-3xl font-bold text-brand-navy md:text-4xl">
-            {meta.heading}
-          </h1>
-          <hr className="mt-4 w-24 border-t-2 border-brand-navy" />
-          <p className="mt-4 max-w-xl font-persian text-base text-text-secondary">
-            {meta.blurb}
-          </p>
+          <h1 className="mb-5 font-persian text-2xl font-bold text-brand-navy md:text-3xl">{meta.heading}</h1>
+          <CategoryGrid />
+          <p className="mt-5 max-w-3xl font-persian text-sm leading-7 text-text-secondary">{meta.blurb}</p>
         </header>
 
         {/* Skeleton cards in the real grid, rather than a centred one-line
@@ -131,14 +124,14 @@ export default function ProductList() {
 
         {!loading && !error && products.length === 0 && (
           <p className="font-persian text-center text-text-secondary">
-            محصولی یافت نشد.
+            در حال حاضر محصولی در این دسته موجود نیست. دسته‌های دیگر را ببینید.
           </p>
         )}
 
         {!loading && products.length > 0 && (
           <div className={GRID}>
             {products.map((product) => (
-              <ProductCard key={product.slug} product={product} />
+              <ProductCard key={product.slug} product={product} wide={products.length === 1} />
             ))}
           </div>
         )}

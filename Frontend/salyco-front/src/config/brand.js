@@ -3,7 +3,7 @@
 // number: `phone` is what a visitor reads, `phoneHref` is what a phone dials.
 // They are separate because "051-42222687" is not a dialable string.
 export const BRAND = {
-  slogan: "آنجا که خواب بر بال قو آرام میگیرد",
+  slogan: "آنجا که خواب بر بال قو آرام می‌گیرد",
   phone: "051-42222687",
   phoneHref: "tel:05142222687",
   mobile: "09933921096",

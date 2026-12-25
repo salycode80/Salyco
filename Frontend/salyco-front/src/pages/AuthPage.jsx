@@ -1,4 +1,4 @@
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { AuthAlert } from "../components/auth/AuthAlert";
 import { AuthFlow } from "../components/auth/AuthFlow";
 
@@ -29,7 +29,13 @@ export default function AuthPage() {
     <div className="grid min-h-screen grid-cols-1 pt-[var(--navbar-height)] font-[Vazirmatn,sans-serif]">
       <div className="flex items-center justify-center bg-brand-warm-white px-4 py-8 sm:px-5 sm:py-12">
         <div className="w-full max-w-[420px]">
-          <div className="rounded-xl border border-brand-mist bg-white px-8 py-8 shadow-[0_1px_4px_rgba(5,46,95,0.06)]">
+          {redirect === "/checkout" && (
+            <div dir="rtl" className="mb-5 text-sm leading-7 text-brand-navy">
+              <Link to="/cart" className="inline-flex min-h-11 items-center font-bold">بازگشت به سبد خرید</Link>
+              <p>پس از ورود، نشانی تحویل را وارد می‌کنید و سفارش را پیش از پرداخت می‌بینید.</p>
+            </div>
+          )}
+          <div className="rounded-xl border border-brand-mist bg-white px-5 py-6 sm:px-8 sm:py-8 shadow-[0_1px_4px_rgba(5,46,95,0.06)]">
             {reasonMessage && (
               <div className="mb-5">
                 <AuthAlert type="error" message={reasonMessage} />

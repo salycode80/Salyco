@@ -6,8 +6,14 @@ export function toPersianNumber(num) {
 }
 
 // Format a price with thousands separators, then convert to Persian digits.
+export function hasPrice(price) {
+  return (typeof price === "number" || (typeof price === "string" && price.trim() !== ""))
+    && Number.isFinite(Number(price)) && Number(price) >= 0;
+}
+
 export function formatPersianPrice(price) {
-  return toPersianNumber(Number(price).toLocaleString());
+  if (!hasPrice(price)) return "قیمت نامشخص";
+  return toPersianNumber(Number(price).toLocaleString("en-US"));
 }
 
 // Convert Latin digits inside a display string that comes from the API.
